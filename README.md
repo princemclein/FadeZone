@@ -1,3 +1,45 @@
+# FadeZone — Barbershop Booking & Management Platform
+
+A digital booking and management platform built for FadeZone Barbershop, providing customers with a convenient way to book appointments and administrators with an organized system for managing daily operations.
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Status-In%20Development-orange?style=flat-square" alt="Project Status" />
+  <img src="https://img.shields.io/badge/Full%20Stack-Web%20Application-blue?style=flat-square" alt="Full Stack Web Application" />
+  <img src="https://img.shields.io/badge/Client-FadeZone-black?style=flat-square" alt="Client Project" />
+</p>
+
+## Overview
+
+FadeZone is a web-based platform designed to modernize the appointment booking experience and simplify barbershop management.
+
+Customers can explore barber profiles, browse haircut options, select their preferred barber, and submit appointment requests online. Through a dedicated administration dashboard, shop administrators can review appointments, manage barber profiles, and monitor booking statuses.
+
+The platform brings customer-facing services and administrative operations together in one centralized system.
+
+## Key Features
+
+### Customer Website
+
+- Responsive and user-friendly interface
+- Barbershop information and business details
+- Barber profiles and professional information
+- Haircut styles and service pricing
+- Online appointment booking
+- Preferred barber selection
+- Date and time scheduling
+- GCash downpayment and receipt submission
+- Booking reference and status tracking
+
+### Admin Dashboard
+
+- Centralized appointment overview
+- Booking approval and rejection
+- Appointment status management
+- Barber profile management
+- Add, edit, deactivate, and restore barber profiles
+- Booking and payment information
+- Secure administrator authentication
+
 ## Technology Stack
 
 ### Frontend
@@ -37,4 +79,24 @@
   <img src="https://img.shields.io/badge/npm-CB3837?style=for-the-badge&logo=npm&logoColor=white" alt="npm" />
   <img src="https://img.shields.io/badge/Postman-FF6C37?style=for-the-badge&logo=postman&logoColor=white" alt="Postman" />
   <img src="https://img.shields.io/badge/Adobe_Photoshop-31A8FF?style=for-the-badge&logo=adobephotoshop&logoColor=white" alt="Adobe Photoshop" />
+</p>
+
+## Project Preview
+
+Screenshots and interface previews will be featured here.
+
+## Live Website
+
+Coming soon.
+
+## Developer
+
+**Prince Mclein Gonzales**
+
+Full Stack Web Developer
+
+---
+
+<p align="center">
+  <sub>Designed and developed for FadeZone Barbershop.</sub>
 </p>
