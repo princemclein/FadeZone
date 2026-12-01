@@ -12,6 +12,18 @@ const DOWNPAYMENT_AMOUNT = 60;
 const REMAINING_BALANCE = 90;
 const RESERVATION_MINUTES = 90;
 
+// Limit public booking submissions
+const bookingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many booking attempts. Please try again in 15 minutes.",
+  },
+});
+
 const createError = (message, statusCode) => {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -343,7 +355,7 @@ router.patch("/:bookingCode/complete", requireAdmin, async (req, res) => {
 
 
 // POST create booking
-router.post("/", uploadReceipt, async (req, res) => {
+router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
   let connection;
   let transactionStarted = false;
   let bookingSaved = false;
