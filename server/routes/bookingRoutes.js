@@ -5,6 +5,7 @@ const uploadReceipt = require("../middleware/uploadReceipt");
 const fs = require("fs");
 const crypto = require("crypto");
 const requireAdmin = require("../middleware/requireAdmin");
+const { rateLimit } = require("express-rate-limit");
 
 const HAIRCUT_PRICE = 150;
 const DOWNPAYMENT_AMOUNT = 60;
