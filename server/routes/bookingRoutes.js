@@ -64,15 +64,61 @@ const convertTime = (timeSlot) => {
 };
 
 // Validate booking date
+// Validate booking date (today or future only)
 const isValidDate = (date) => {
+  if (typeof date !== "string") return false;
+
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
 
   const parsedDate = new Date(`${date}T00:00:00Z`);
 
-  return (
-    !Number.isNaN(parsedDate.getTime()) &&
-    parsedDate.toISOString().slice(0, 10) === date
+  if (
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== date
+  ) {
+    return false;
+  }
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  return date >= today;
+};
+
+// Reject booking times that have already passed today
+const isValidBookingTime = (date, time) => {
+  const now = new Date();
+
+  const manilaDateTime = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+
+  const parts = Object.fromEntries(
+    manilaDateTime.map(({ type, value }) => [type, value]),
   );
+
+  const today = `${parts.year}-${parts.month}-${parts.day}`;
+
+  // Future dates don't need a time comparison
+  if (date > today) return true;
+
+  const currentMinutes = Number(parts.hour) * 60 + Number(parts.minute);
+
+  const [bookingHour, bookingMinute] = time.split(":").map(Number);
+
+  const bookingMinutes = bookingHour * 60 + bookingMinute;
+
+  return bookingMinutes > currentMinutes;
 };
 
 // Check whether a barber has an overlapping booking
@@ -150,7 +196,7 @@ router.patch("/:bookingCode/reject", requireAdmin, async (req, res) => {
   try {
     const { bookingCode } = req.params;
     const rejectionReason = req.body?.reason?.trim() || null;
-    
+
     if (rejectionReason && rejectionReason.length > 2000) {
       return res.status(400).json({
         success: false,
@@ -353,7 +399,6 @@ router.patch("/:bookingCode/complete", requireAdmin, async (req, res) => {
   }
 });
 
-
 // POST create booking
 router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
   let connection;
@@ -412,13 +457,20 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
 
     // 2. Validate date and time
     if (!isValidDate(date)) {
-      throw createError("Invalid booking date.", 400);
+      throw createError("Booking date cannot be in the past.", 400);
     }
 
     const bookingTime = convertTime(timeSlot);
 
     if (!bookingTime) {
       throw createError("Invalid booking time slot.", 400);
+    }
+
+    if (!isValidBookingTime(date, bookingTime)) {
+      throw createError(
+        "This time slot has already passed. Please select a future time.",
+        400,
+      );
     }
 
     if (!req.file) {
