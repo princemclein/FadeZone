@@ -14,7 +14,7 @@ const FILTER_TABS = [
   { key: "all", label: "All Records" },
 ];
 
-// Include the HttpOnly authentication cookie in admin requests.
+// Include the Http Only authentication cookie in admin requests.
 async function adminFetch(endpoint, options = {}) {
   return fetch(`${API_URL}${endpoint}`, {
     ...options,
