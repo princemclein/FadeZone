@@ -322,6 +322,7 @@ router.get(
       const [bookings] = await db.execute(
         `SELECT
            b.booking_code,
+           b.customer_name,
            barbers.display_name AS barber_name,
            DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
            TIME_FORMAT(b.booking_time, '%H:%i:%s') AS booking_time,
@@ -351,6 +352,7 @@ router.get(
         success: true,
         data: {
           bookingCode: booking.booking_code,
+          customerName: booking.customer_name,
           barberName: booking.barber_name,
           bookingDate: booking.booking_date,
           bookingTime: booking.booking_time,

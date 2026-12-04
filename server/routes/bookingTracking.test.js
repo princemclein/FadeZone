@@ -41,6 +41,7 @@ test("tracking endpoint returns only safe booking fields and never caches", asyn
 
   db.execute = async (query, params) => {
     assert.match(query, /WHERE b\.tracking_token_hash = \?/);
+    assert.match(query, /b\.customer_name/);
     assert.doesNotMatch(
       query,
       /customer_mobile|gcash_reference|receipt_path|admin_notes|tracking_token_hash\s*,/i,
@@ -92,9 +93,11 @@ test("tracking endpoint returns only safe booking fields and never caches", asyn
       "bookingCode",
       "bookingDate",
       "bookingTime",
+      "customerName",
       "rejectionReason",
       "status",
     ]);
+    assert.equal(result.data.customerName, "Customer Name");
     assert.equal(result.data.status, "pending");
     assert.equal(result.data.rejectionReason, null);
 

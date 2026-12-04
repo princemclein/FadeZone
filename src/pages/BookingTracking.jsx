@@ -149,6 +149,14 @@ export default function BookingTracking() {
                 <dl className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="border border-fadezone-text/15 bg-fadezone-background/60 p-4">
                     <dt className="font-body text-[10px] font-bold uppercase tracking-[0.2em] text-fadezone-text/60">
+                      Customer
+                    </dt>
+                    <dd className="mt-2 font-heading text-lg uppercase">
+                      {booking.customerName}
+                    </dd>
+                  </div>
+                  <div className="border border-fadezone-text/15 bg-fadezone-background/60 p-4">
+                    <dt className="font-body text-[10px] font-bold uppercase tracking-[0.2em] text-fadezone-text/60">
                       Barber
                     </dt>
                     <dd className="mt-2 font-heading text-lg uppercase">
