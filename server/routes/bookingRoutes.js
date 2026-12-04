@@ -8,6 +8,7 @@ const path = require("path");
 const requireAdmin = require("../middleware/requireAdmin");
 const { rateLimit } = require("express-rate-limit");
 const resolveReceiptFilePath = require("../utils/receiptPath");
+const normalizePhilippineMobileNumber = require("../utils/philippineMobile");
 
 const HAIRCUT_PRICE = 150;
 const DOWNPAYMENT_AMOUNT = 60;
@@ -574,14 +575,14 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
 
     // 1. Validate customer information
     const customerName = fullName?.trim();
-    const customerMobile = phone?.trim();
+    const customerMobile = normalizePhilippineMobileNumber(phone);
     const selectedHaircut = haircutStyle?.trim();
     const customerNotes = notes?.trim() || null;
     const paymentReference = gcashRef?.trim() || null;
 
     if (
       !customerName ||
-      !customerMobile ||
+      !phone ||
       !selectedHaircut ||
       !barberId ||
       !date ||
@@ -590,12 +591,15 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
       throw createError("Please complete all required booking fields.", 400);
     }
 
-    if (customerName.length > 100) {
-      throw createError("Customer name is too long.", 400);
+    if (!customerMobile) {
+      throw createError(
+        "Enter a valid Philippine mobile number, e.g. 09171234567 or +639171234567.",
+        400,
+      );
     }
 
-    if (customerMobile.length > 20) {
-      throw createError("Mobile number is too long.", 400);
+    if (customerName.length > 100) {
+      throw createError("Customer name is too long.", 400);
     }
 
     if (selectedHaircut.length > 100) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Container from "../components/Container";
+import { normalizePhilippineMobileNumber } from "../utils/philippineMobile.js";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -166,6 +167,13 @@ export default function Booking() {
       return;
     }
 
+    if (!normalizePhilippineMobileNumber(phone)) {
+      setError(
+        "Enter a valid Philippine mobile number, e.g. 09171234567 or +639171234567.",
+      );
+      return;
+    }
+
     if (!haircutStyle.trim()) {
       setError("Please enter the haircut style you want.");
       return;
@@ -265,6 +273,15 @@ export default function Booking() {
 
     if (isSubmitting) return;
 
+    const normalizedPhone = normalizePhilippineMobileNumber(phone);
+
+    if (!normalizedPhone) {
+      setError(
+        "Enter a valid Philippine mobile number, e.g. 09171234567 or +639171234567.",
+      );
+      return;
+    }
+
     if (!receiptFile) {
       setError("Please upload a screenshot of your ₱60 GCash payment receipt.");
       return;
@@ -282,7 +299,7 @@ export default function Booking() {
       const formData = new FormData();
 
       formData.append("fullName", fullName.trim());
-      formData.append("phone", phone.trim());
+      formData.append("phone", normalizedPhone);
       formData.append("haircutStyle", haircutStyle.trim());
       formData.append("barberId", barberId);
       formData.append("date", date);
@@ -628,7 +645,7 @@ export default function Booking() {
                       type="tel"
                       maxLength={20}
                       autoComplete="tel"
-                      placeholder="0912 345 6789"
+                      placeholder="09171234567 or +639171234567"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       className="mt-2 w-full border border-fadezone-text/25 bg-fadezone-background px-4 py-3 font-body text-sm text-fadezone-text placeholder:text-fadezone-text/35 focus:border-fadezone-accent focus:outline-none"
