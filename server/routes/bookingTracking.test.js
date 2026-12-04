@@ -165,7 +165,10 @@ test("booking creation stores only the tracking token hash and returns its link"
   const connection = {
     beginTransaction: async () => {},
     execute: async (query, params) => {
-      if (query.includes("FROM barbers")) return [[{ id: 1 }], []];
+      if (query.includes("FROM barbers")) {
+        assert.match(query, /is_active\s*=\s*TRUE/i);
+        return [[{ id: 1 }], []];
+      }
       if (query.includes("FROM bookings")) return [[], []];
       if (query.includes("INSERT INTO bookings")) {
         insertedValues = params;

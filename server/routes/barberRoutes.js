@@ -4,6 +4,40 @@ const requireAdmin = require("../middleware/requireAdmin");
 
 const router = express.Router();
 
+function normalizeChairNumber(value) {
+  if (typeof value !== "string") return null;
+
+  const match = /^(?:chair[\s-]+)?(\d+)$/i.exec(value.trim());
+  if (!match) return null;
+
+  const number = match[1].replace(/^0+(?=\d)/, "");
+  if (number === "0" || number.length > 14) return null;
+
+  const formattedNumber = number.padStart(2, "0");
+
+  return {
+    chairCode: `CHAIR-${formattedNumber}`,
+    chairLabel: `Chair ${formattedNumber}`,
+  };
+}
+
+function parseBarberInput(body) {
+  const fullName =
+    typeof body?.full_name === "string" ? body.full_name.trim() : "";
+  const chairValue =
+    typeof body?.chair_label === "string" ? body.chair_label.trim() : "";
+  const chair = normalizeChairNumber(chairValue);
+
+  if (!fullName || fullName.length > 100 || !chair) return null;
+
+  return {
+    fullName,
+    chairCode: chair.chairCode,
+    chairLabel: chair.chairLabel,
+    displayName: `${fullName} - ${chair.chairLabel}`,
+  };
+}
+
 router.get("/", async (req, res) => {
   try {
     const [barbers] = await db.query(
@@ -43,31 +77,38 @@ router.get("/all", requireAdmin, async (req, res) => {
 });
 
 router.post("/", requireAdmin, async (req, res) => {
-  // 1. Extract request data
-  const { full_name, chair_code, chair_label, display_name } = req.body;
-
-  // 2. Validate required fields
-  const requiredFields = [full_name, chair_code, chair_label, display_name];
-
-  if (
-    requiredFields.some((field) => typeof field !== "string" || !field.trim())
-  ) {
+  const barberInput = parseBarberInput(req.body);
+  if (!barberInput) {
     return res.status(400).json({
       success: false,
-      message: "All barber fields are required.",
+      message: "A valid barber name and chair number are required.",
     });
   }
 
   try {
+    const [barbers] = await db.query("SELECT id, chair_code FROM barbers");
+    if (
+      barbers.some(
+        (barber) =>
+          normalizeChairNumber(barber.chair_code)?.chairCode ===
+          barberInput.chairCode,
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "This chair number is already assigned.",
+      });
+    }
+
     const [result] = await db.query(
       `INSERT INTO barbers
       (full_name, chair_code, chair_label, display_name)
      VALUES (?, ?, ?, ?)`,
       [
-        full_name.trim(),
-        chair_code.trim(),
-        chair_label.trim(),
-        display_name.trim(),
+        barberInput.fullName,
+        barberInput.chairCode,
+        barberInput.chairLabel,
+        barberInput.displayName,
       ],
     );
 
@@ -82,13 +123,68 @@ router.post("/", requireAdmin, async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "This chair code is already assigned.",
+        message: "This chair number is already assigned.",
       });
     }
 
     res.status(500).json({
       success: false,
       message: "Failed to add barber.",
+    });
+  }
+});
+
+router.delete("/:id/permanent", requireAdmin, async (req, res) => {
+  const { id } = req.params;
+
+  if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid barber ID.",
+    });
+  }
+
+  try {
+    const [bookings] = await db.query(
+      "SELECT id FROM bookings WHERE barber_id = ? LIMIT 1",
+      [id],
+    );
+
+    if (bookings.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This barber has booking history and cannot be deleted. Mark the barber unavailable to preserve that history.",
+      });
+    }
+
+    const [result] = await db.query("DELETE FROM barbers WHERE id = ?", [id]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Barber not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Barber permanently deleted.",
+    });
+  } catch (error) {
+    console.error("Failed to permanently delete barber:", error);
+
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.errno === 1451) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This barber has booking history and cannot be deleted. Mark the barber unavailable to preserve that history.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to permanently delete barber.",
     });
   }
 });
@@ -171,7 +267,6 @@ router.patch("/:id/activate", requireAdmin, async (req, res) => {
 
 router.put("/:id", requireAdmin, async (req, res) => {
   const { id } = req.params;
-  const { full_name, chair_code, chair_label, display_name } = req.body;
 
   // Validate barber ID
   if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
@@ -181,28 +276,46 @@ router.put("/:id", requireAdmin, async (req, res) => {
     });
   }
 
-  // Validate required fields
-  const requiredFields = [full_name, chair_code, chair_label, display_name];
-
-  if (
-    requiredFields.some((field) => typeof field !== "string" || !field.trim())
-  ) {
+  const barber = parseBarberInput(req.body);
+  if (!barber) {
     return res.status(400).json({
       success: false,
-      message: "All barber fields are required.",
+      message: "A valid barber name and chair number are required.",
     });
   }
 
   try {
+    const [barbers] = await db.query("SELECT id, chair_code FROM barbers");
+    if (!barbers.some((existingBarber) => String(existingBarber.id) === id)) {
+      return res.status(404).json({
+        success: false,
+        message: "Barber not found.",
+      });
+    }
+
+    if (
+      barbers.some(
+        (existingBarber) =>
+          String(existingBarber.id) !== id &&
+          normalizeChairNumber(existingBarber.chair_code)?.chairCode ===
+          barber.chairCode,
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "This chair number is already assigned.",
+      });
+    }
+
     const [result] = await db.query(
       `UPDATE barbers
        SET full_name = ?, chair_code = ?, chair_label = ?, display_name = ?
        WHERE id = ?`,
       [
-        full_name.trim(),
-        chair_code.trim(),
-        chair_label.trim(),
-        display_name.trim(),
+        barber.fullName,
+        barber.chairCode,
+        barber.chairLabel,
+        barber.displayName,
         id,
       ],
     );
@@ -230,7 +343,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
-        message: "This chair code is already assigned.",
+        message: "This chair number is already assigned.",
       });
     }
 

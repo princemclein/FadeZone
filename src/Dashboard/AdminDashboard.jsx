@@ -27,6 +27,23 @@ function formatBarberOption(barber) {
   return `${barber.fullName} (${barber.chairLabel})`;
 }
 
+function normalizeChairNumber(value) {
+  if (typeof value !== "string") return null;
+
+  const match = /^(?:chair[\s-]+)?(\d+)$/i.exec(value.trim());
+  if (!match) return null;
+
+  const number = match[1].replace(/^0+(?=\d)/, "");
+  if (number === "0" || number.length > 14) return null;
+
+  const formattedNumber = number.padStart(2, "0");
+
+  return {
+    chairCode: `CHAIR-${formattedNumber}`,
+    chairLabel: `Chair ${formattedNumber}`,
+  };
+}
+
 function formatBookingDate(value) {
   if (!value) return "";
 
@@ -247,35 +264,42 @@ export default function AdminDashboard() {
     e.preventDefault();
 
     const trimmedName = newBarberName.trim();
+    if (!trimmedName || trimmedName.length > 100) {
+      setBarberFeedback("Enter a barber name up to 100 characters.");
+      return;
+    }
 
-    const usedChairNumbers = barbers
-      .map((barber) => Number(barber.chairCode?.replace("CHAIR-", "")))
-      .filter(Number.isInteger);
+    const usedChairCodes = new Set(
+      barbers
+        .map((barber) => normalizeChairNumber(barber.chairCode)?.chairCode)
+        .filter(Boolean),
+    );
 
     let nextChairNumber = 1;
-
-    while (usedChairNumbers.includes(nextChairNumber)) {
+    while (
+      usedChairCodes.has(
+        normalizeChairNumber(String(nextChairNumber))?.chairCode,
+      )
+    ) {
       nextChairNumber++;
     }
 
     const formattedChairNumber = String(nextChairNumber).padStart(2, "0");
+    const chair = normalizeChairNumber(
+      newChairLabel.trim() || `Chair ${formattedChairNumber}`,
+    );
 
-    const trimmedChair =
-      newChairLabel.trim() || `Chair ${formattedChairNumber}`;
-
-    if (!trimmedName) {
-      setBarberFeedback("Enter a barber name first.");
+    if (!chair) {
+      setBarberFeedback("Enter a valid chair number, such as 05.");
       return;
     }
 
-    const chairMatch = trimmedChair.match(/^Chair\s+(\d+)$/i);
-
-    if (!chairMatch) {
-      setBarberFeedback("Use the chair format: Chair 05.");
+    if (usedChairCodes.has(chair.chairCode)) {
+      setBarberFeedback("That chair number is already assigned.");
       return;
     }
 
-    const chairCode = `CHAIR-${chairMatch[1].padStart(2, "0")}`;
+    const displayName = `${trimmedName} - ${chair.chairLabel}`;
 
     try {
       const response = await adminFetch("/barbers", {
@@ -285,9 +309,9 @@ export default function AdminDashboard() {
         },
         body: JSON.stringify({
           full_name: trimmedName,
-          chair_code: chairCode,
-          chair_label: trimmedChair,
-          display_name: `${trimmedName} - ${trimmedChair}`,
+          chair_code: chair.chairCode,
+          chair_label: chair.chairLabel,
+          display_name: displayName,
         }),
       });
 
@@ -300,9 +324,9 @@ export default function AdminDashboard() {
       const newBarber = {
         id: result.barberId,
         fullName: trimmedName,
-        chairCode,
-        chairLabel: trimmedChair,
-        displayName: `${trimmedName} - ${trimmedChair}`,
+        chairCode: chair.chairCode,
+        chairLabel: chair.chairLabel,
+        displayName,
         isActive: true,
       };
 
@@ -316,7 +340,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleRemoveBarber = async (barberId) => {
+  const handleSetBarberUnavailable = async (barberId) => {
     const target = barbers.find((b) => b.id === barberId);
     if (!target) return;
 
@@ -330,7 +354,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to remove barber.");
+        throw new Error(result.message || "Failed to mark barber unavailable.");
       }
 
       if (barberFilter === formatted) {
@@ -343,14 +367,14 @@ export default function AdminDashboard() {
         ),
       );
 
-      setBarberFeedback(`Removed ${formatted} from active chairs.`);
+      setBarberFeedback(`${formatted} is now unavailable.`);
     } catch (error) {
-      console.error("Error removing barber:", error);
-      setBarberFeedback(error.message || "Unable to remove barber.");
+      console.error("Error marking barber unavailable:", error);
+      setBarberFeedback(error.message || "Unable to mark barber unavailable.");
     }
   };
 
-  const handleRestoreBarber = async (barberId) => {
+  const handleSetBarberAvailable = async (barberId) => {
     const target = barbers.find((b) => b.id === barberId);
     if (!target) return;
 
@@ -364,7 +388,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || "Failed to restore barber.");
+        throw new Error(result.message || "Failed to mark barber available.");
       }
 
       setBarbers((prev) =>
@@ -373,30 +397,40 @@ export default function AdminDashboard() {
         ),
       );
 
-      setBarberFeedback(`Restored ${formatted}.`);
+      setBarberFeedback(`${formatted} is now available.`);
     } catch (error) {
-      console.error("Error restoring barber:", error);
-      setBarberFeedback(error.message || "Unable to restore barber.");
+      console.error("Error marking barber available:", error);
+      setBarberFeedback(error.message || "Unable to mark barber available.");
     }
   };
 
   const handleEditBarber = async (barberId) => {
     const trimmedName = editBarberName.trim();
-    const trimmedChair = editChairLabel.trim();
+    const chair = normalizeChairNumber(editChairLabel);
 
-    if (!trimmedName || !trimmedChair) {
-      setBarberFeedback("Name and chair assignment are required.");
+    if (!trimmedName || trimmedName.length > 100) {
+      setBarberFeedback("Enter a barber name up to 100 characters.");
       return;
     }
 
-    const chairMatch = trimmedChair.match(/^Chair\s+(\d+)$/i);
-
-    if (!chairMatch) {
-      setBarberFeedback("Use the chair format: Chair 05.");
+    if (!chair) {
+      setBarberFeedback("Enter a valid chair number, such as 05.");
       return;
     }
 
-    const chairCode = `CHAIR-${chairMatch[1].padStart(2, "0")}`;
+    if (
+      barbers.some(
+        (barber) =>
+          barber.id !== barberId &&
+          normalizeChairNumber(barber.chairCode)?.chairCode ===
+            chair.chairCode,
+      )
+    ) {
+      setBarberFeedback("That chair number is already assigned.");
+      return;
+    }
+
+    const displayName = `${trimmedName} - ${chair.chairLabel}`;
 
     try {
       const response = await adminFetch(`/barbers/${barberId}`, {
@@ -406,9 +440,9 @@ export default function AdminDashboard() {
         },
         body: JSON.stringify({
           full_name: trimmedName,
-          chair_code: chairCode,
-          chair_label: trimmedChair,
-          display_name: `${trimmedName} - ${trimmedChair}`,
+          chair_code: chair.chairCode,
+          chair_label: chair.chairLabel,
+          display_name: displayName,
         }),
       });
 
@@ -424,9 +458,9 @@ export default function AdminDashboard() {
             ? {
                 ...barber,
                 fullName: trimmedName,
-                chairCode,
-                chairLabel: trimmedChair,
-                displayName: `${trimmedName} - ${trimmedChair}`,
+                chairCode: chair.chairCode,
+                chairLabel: chair.chairLabel,
+                displayName,
               }
             : barber,
         ),
@@ -437,6 +471,46 @@ export default function AdminDashboard() {
     } catch (error) {
       console.error("Error updating barber:", error);
       setBarberFeedback(error.message || "Unable to update barber.");
+    }
+  };
+
+  const handlePermanentDeleteBarber = async (barberId) => {
+    const target = barbers.find((barber) => barber.id === barberId);
+    if (!target) return;
+
+    const formatted = formatBarberOption(target);
+    if (
+      !window.confirm(
+        `Permanently delete ${formatted}? Barbers with booking history cannot be deleted.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const response = await adminFetch(
+        `/barbers/${barberId}/permanent`,
+        { method: "DELETE" },
+      );
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Failed to permanently delete barber.",
+        );
+      }
+
+      setBarbers((prev) => prev.filter((barber) => barber.id !== barberId));
+      if (barberFilter === formatted) {
+        setBarberFilter("All Chairs");
+      }
+      setEditingBarberId(null);
+      setBarberFeedback(`Deleted ${formatted}.`);
+    } catch (error) {
+      console.error("Error permanently deleting barber:", error);
+      setBarberFeedback(
+        error.message || "Unable to permanently delete barber.",
+      );
     }
   };
 
@@ -772,6 +846,8 @@ export default function AdminDashboard() {
               value={newBarberName}
               onChange={(e) => setNewBarberName(e.target.value)}
               placeholder="New barber full name (e.g., Carlo Reyes)"
+              maxLength={100}
+              required
               className="border border-fadezone-text/25 bg-fadezone-background px-4 py-2.5 font-body text-xs tracking-[0.12em] text-fadezone-text placeholder:text-fadezone-text/40 focus:border-fadezone-accent focus:outline-none"
             />
 
@@ -802,71 +878,86 @@ export default function AdminDashboard() {
                 }`}
               >
                 {editingBarberId === barber.id ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={editBarberName}
-                      onChange={(e) => setEditBarberName(e.target.value)}
-                      placeholder="Barber name"
-                      className="w-36 border border-fadezone-text/25 bg-fadezone-surface px-2 py-1 text-xs"
-                    />
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={editBarberName}
+                        onChange={(e) => setEditBarberName(e.target.value)}
+                        placeholder="Barber full name"
+                        aria-label="Barber full name"
+                        maxLength={100}
+                        className="w-36 border border-fadezone-text/25 bg-fadezone-surface px-2 py-1 text-xs"
+                      />
 
-                    <input
-                      type="text"
-                      value={editChairLabel}
-                      onChange={(e) => setEditChairLabel(e.target.value)}
-                      placeholder="Chair 05"
-                      className="w-24 border border-fadezone-text/25 bg-fadezone-surface px-2 py-1 text-xs"
-                    />
+                      <input
+                        type="text"
+                        value={editChairLabel}
+                        onChange={(e) => setEditChairLabel(e.target.value)}
+                        placeholder="Chair number (e.g. 05)"
+                        aria-label="Chair number"
+                        inputMode="numeric"
+                        className="w-36 border border-fadezone-text/25 bg-fadezone-surface px-2 py-1 text-xs"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => handleEditBarber(barber.id)}
+                        className="border border-fadezone-accent px-2 py-1 text-[10px] font-bold"
+                      >
+                        Save
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEditingBarberId(null)}
+                        className="border border-fadezone-text/25 px-2 py-1 text-[10px] font-bold"
+                      >
+                        Cancel
+                      </button>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => handleEditBarber(barber.id)}
-                      className="border border-fadezone-accent px-2 py-1 text-[10px] font-bold"
+                      onClick={() => handlePermanentDeleteBarber(barber.id)}
+                      className="border border-red-500/60 px-2 py-1 text-[10px] font-bold text-red-300 hover:bg-red-950/40"
                     >
-                      Save
+                      Delete Barber
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setEditingBarberId(null)}
-                      className="border border-fadezone-text/25 px-2 py-1 text-[10px] font-bold"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  </>
                 ) : (
-                  <span>{formatBarberOption(barber)}</span>
+                  <>
+                    <span>{formatBarberOption(barber)}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBarberId(barber.id);
+                        setEditBarberName(barber.fullName);
+                        setEditChairLabel(barber.chairLabel);
+                        setBarberFeedback("");
+                      }}
+                      className="border border-fadezone-accent/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-fadezone-accent transition-colors hover:bg-fadezone-accent hover:text-fadezone-text"
+                    >
+                      Edit
+                    </button>
+                  </>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingBarberId(barber.id);
-                    setEditBarberName(barber.fullName);
-                    setEditChairLabel(barber.chairLabel);
-                    setBarberFeedback("");
-                  }}
-                  className="border border-fadezone-accent/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-fadezone-accent transition-colors hover:bg-fadezone-accent hover:text-fadezone-text"
-                >
-                  Edit
-                </button>
 
                 {barber.isActive ? (
                   <button
                     type="button"
-                    onClick={() => handleRemoveBarber(barber.id)}
+                    onClick={() => handleSetBarberUnavailable(barber.id)}
                     className="border border-fadezone-text/25 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-fadezone-text/75 transition-colors hover:border-red-400 hover:text-red-400"
                   >
-                    Remove
+                    Unavailable
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleRestoreBarber(barber.id)}
+                    onClick={() => handleSetBarberAvailable(barber.id)}
                     className="border border-fadezone-accent/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-fadezone-accent no-underline transition-colors hover:bg-fadezone-accent hover:text-fadezone-text"
                   >
-                    Restore
+                    Available
                   </button>
                 )}
               </div>
