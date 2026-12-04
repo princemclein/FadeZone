@@ -4,6 +4,7 @@ import Container from "../components/Container";
 import AdminLogin from "./AdminLogin";
 import BookingCard from "./BookingCard";
 import ReceiptModal from "./ReceiptModal";
+import { calculateFinancialTotals } from "./bookingFinancialTotals";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -88,6 +89,17 @@ function formatBooking(booking) {
   };
 }
 
+async function fetchBookingList() {
+  const response = await adminFetch("/bookings/all");
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to fetch bookings.");
+  }
+
+  return result.data.map(formatBooking);
+}
+
 export default function AdminDashboard() {
   const [adminUser, setAdminUser] = useState(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
@@ -168,17 +180,7 @@ export default function AdminDashboard() {
       try {
         setIsLoadingBookings(true);
         setBookingError("");
-
-        const response = await adminFetch("/bookings/all");
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(result.message || "Failed to fetch bookings.");
-        }
-
-        const formattedBookings = result.data.map(formatBooking);
-
-        setBookings(formattedBookings);
+        setBookings(await fetchBookingList());
       } catch (error) {
         console.error("Error fetching bookings:", error);
         setBookingError(error.message || "Unable to load bookings.");
@@ -203,16 +205,8 @@ export default function AdminDashboard() {
     const pending = bookings.filter((b) => b.status === "pending").length;
     const approvedList = bookings.filter((b) => b.status === "approved");
     const rejected = bookings.filter((b) => b.status === "rejected").length;
-
-    const verifiedDeposits = approvedList.reduce(
-      (sum, b) => sum + b.downpayment,
-      0,
-    );
-
-    const expectedShopBalance = approvedList.reduce(
-      (sum, b) => sum + b.balanceDue,
-      0,
-    );
+    const { verifiedDeposits, expectedShopBalance } =
+      calculateFinancialTotals(bookings);
 
     return {
       pending,
@@ -442,6 +436,36 @@ export default function AdminDashboard() {
     }
   };
 
+  const refreshBookings = async () => {
+    setIsLoadingBookings(true);
+    setBookingError("");
+
+    try {
+      setBookings(await fetchBookingList());
+      return true;
+    } catch (error) {
+      console.error("Error refreshing bookings:", error);
+      setBookingError(error.message || "Unable to refresh bookings.");
+      return false;
+    } finally {
+      setIsLoadingBookings(false);
+    }
+  };
+
+  const refreshAfterConflict = async (response) => {
+    if (response.status !== 409) return false;
+
+    const refreshed = await refreshBookings();
+
+    window.alert(
+      refreshed
+        ? "This booking was updated elsewhere. The booking list has been refreshed."
+        : "This booking was updated elsewhere, but the list could not be refreshed. Please reload the dashboard.",
+    );
+
+    return true;
+  };
+
   const handleApprove = async (bookingId) => {
     try {
       const response = await adminFetch(
@@ -452,6 +476,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
+        if (await refreshAfterConflict(response)) return;
         throw new Error(result.message || "Failed to approve booking.");
       }
 
@@ -478,6 +503,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
+        if (await refreshAfterConflict(response)) return;
         throw new Error(result.message || "Failed to reject booking.");
       }
 
@@ -504,6 +530,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
+        if (await refreshAfterConflict(response)) return;
         throw new Error(result.message || "Failed to complete booking.");
       }
 
@@ -530,6 +557,7 @@ export default function AdminDashboard() {
       const result = await response.json();
 
       if (!response.ok) {
+        if (await refreshAfterConflict(response)) return;
         throw new Error(result.message || "Failed to start booking.");
       }
 
