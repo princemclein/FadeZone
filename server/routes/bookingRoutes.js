@@ -167,6 +167,83 @@ const isBarberAvailable = async (
   return conflicts.length === 0;
 };
 
+router.get("/availability", async (req, res) => {
+  try {
+    const { barberId, date, timeSlot } = req.query;
+
+    if (
+      typeof barberId !== "string" ||
+      typeof date !== "string" ||
+      typeof timeSlot !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Barber, date, and time are required.",
+      });
+    }
+
+    if (!isValidDate(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking date cannot be in the past.",
+      });
+    }
+
+    const bookingTime = convertTime(timeSlot);
+
+    if (!bookingTime || !isValidBookingTime(date, bookingTime)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid future time slot.",
+      });
+    }
+
+    let availableBarbers;
+
+    if (barberId === "any") {
+      [availableBarbers] = await db.execute(
+        "SELECT id FROM barbers WHERE is_active = TRUE ORDER BY id",
+      );
+    } else {
+      const selectedBarberId = Number(barberId);
+
+      if (!Number.isSafeInteger(selectedBarberId) || selectedBarberId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid barber.",
+        });
+      }
+
+      [availableBarbers] = await db.execute(
+        "SELECT id FROM barbers WHERE id = ? AND is_active = TRUE",
+        [selectedBarberId],
+      );
+    }
+
+    for (const barber of availableBarbers) {
+      if (await isBarberAvailable(db, barber.id, date, bookingTime)) {
+        return res.status(200).json({ success: true, available: true });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      available: false,
+      message:
+        barberId === "any"
+          ? "No barber is available at that time. Please choose another date or time."
+          : "This barber is unavailable at that time. Please choose another barber or time.",
+    });
+  } catch (error) {
+    console.error("Barber availability check error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to verify barber availability. Please try again.",
+    });
+  }
+});
+
 // Generate a unique booking ticket
 const generateBookingCode = () => {
   return `FZ-${crypto.randomInt(1000, 10000)}`;

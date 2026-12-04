@@ -97,6 +97,7 @@ export default function Booking() {
   const [error, setError] = useState("");
   const [ticketCode, setTicketCode] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [assignedBarberId, setAssignedBarberId] = useState(null);
 
   // Resolve the selected barber's display name.
@@ -150,8 +151,10 @@ export default function Booking() {
     };
   }, []);
 
-  function handleProceedToPayment(e) {
+  async function handleProceedToPayment(e) {
     e.preventDefault();
+
+    if (isCheckingAvailability) return;
 
     if (!fullName.trim()) {
       setError("Please enter your full name.");
@@ -189,9 +192,37 @@ export default function Booking() {
     }
 
     setError("");
-    setStep("payment");
+    setIsCheckingAvailability(true);
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      const params = new URLSearchParams({ barberId, date, timeSlot });
+      const response = await fetch(
+        `${API_URL}/bookings/availability?${params.toString()}`,
+      );
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to verify availability.");
+      }
+
+      if (result.available !== true) {
+        setError(
+          result.message ||
+            "The selected barber is unavailable. Please choose another barber or time.",
+        );
+        return;
+      }
+
+      setStep("payment");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      console.error("Barber availability check failed:", error);
+      setError(
+        error.message || "Unable to verify availability. Please try again.",
+      );
+    } finally {
+      setIsCheckingAvailability(false);
+    }
   }
 
   function handleFileChange(e) {
@@ -637,8 +668,15 @@ export default function Booking() {
                     <select
                       id="barber-select"
                       value={barberId}
-                      onChange={(e) => setBarberId(e.target.value)}
-                      disabled={barbersLoading || Boolean(barberLoadError)}
+                      onChange={(e) => {
+                        setBarberId(e.target.value);
+                        setError("");
+                      }}
+                      disabled={
+                        barbersLoading ||
+                        Boolean(barberLoadError) ||
+                        isCheckingAvailability
+                      }
                       className="mt-2 w-full border border-fadezone-text/25 bg-fadezone-background px-4 py-3 font-body text-sm text-fadezone-text focus:border-fadezone-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <option value="any">Any Available Barber</option>
@@ -679,7 +717,11 @@ export default function Booking() {
                       type="date"
                       min={today}
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      onChange={(e) => {
+                        setDate(e.target.value);
+                        setError("");
+                      }}
+                      disabled={isCheckingAvailability}
                       className="mt-2 w-full border border-fadezone-text/25 bg-fadezone-background px-4 py-3 font-body text-sm text-fadezone-text focus:border-fadezone-accent focus:outline-none"
                     />
                   </div>
@@ -695,7 +737,11 @@ export default function Booking() {
                     <select
                       id="booking-time"
                       value={timeSlot}
-                      onChange={(e) => setTimeSlot(e.target.value)}
+                      onChange={(e) => {
+                        setTimeSlot(e.target.value);
+                        setError("");
+                      }}
+                      disabled={isCheckingAvailability}
                       className="mt-2 w-full border border-fadezone-text/25 bg-fadezone-background px-4 py-3 font-body text-sm text-fadezone-text focus:border-fadezone-accent focus:outline-none"
                     >
                       {TIME_SLOTS.map((slot) => (
@@ -753,16 +799,16 @@ export default function Booking() {
 
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isCheckingAvailability}
                   className="group flex w-full items-center justify-center gap-3 border border-fadezone-accent bg-fadezone-accent px-8 py-4 font-body text-xs font-bold uppercase tracking-[0.22em] text-fadezone-text transition-colors hover:bg-fadezone-background hover:text-fadezone-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   <span>
-                    {isSubmitting
-                      ? "Submitting Booking..."
-                      : "Submit Receipt for Approval"}
+                    {isCheckingAvailability
+                      ? "Checking Availability..."
+                      : "Continue to Payment"}
                   </span>
 
-                  {!isSubmitting && (
+                  {!isCheckingAvailability && (
                     <span className="transition-transform duration-300 group-hover:translate-x-1">
                       →
                     </span>
