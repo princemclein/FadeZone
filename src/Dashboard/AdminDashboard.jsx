@@ -122,6 +122,10 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [barberFilter, setBarberFilter] = useState("All Chairs");
   const [selectedReceiptBooking, setSelectedReceiptBooking] = useState(null);
+  const [rejectionBookingId, setRejectionBookingId] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [rejectionError, setRejectionError] = useState("");
+  const [isSubmittingRejection, setIsSubmittingRejection] = useState(false);
 
   // Restore an existing admin session when the dashboard loads.
   useEffect(() => {
@@ -493,30 +497,74 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleReject = async (bookingId) => {
+  const handleReject = (bookingId) => {
+    setRejectionBookingId(bookingId);
+    setRejectionReason("");
+    setRejectionError("");
+  };
+
+  const closeRejectionDialog = () => {
+    setRejectionBookingId(null);
+    setRejectionReason("");
+    setRejectionError("");
+  };
+
+  const submitRejection = async (event) => {
+    event.preventDefault();
+
+    const trimmedReason = rejectionReason.trim();
+    if (!trimmedReason) {
+      setRejectionError("Enter a reason before rejecting this booking.");
+      return;
+    }
+
+    if (trimmedReason.length > 2000) {
+      setRejectionError("Rejection reason cannot exceed 2,000 characters.");
+      return;
+    }
+
+    setIsSubmittingRejection(true);
+    setRejectionError("");
+
     try {
       const response = await adminFetch(
-        `/bookings/${bookingId}/reject`,
-        { method: "PATCH" },
+        `/bookings/${rejectionBookingId}/reject`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: trimmedReason }),
+        },
       );
 
       const result = await response.json();
 
       if (!response.ok) {
-        if (await refreshAfterConflict(response)) return;
+        if (response.status === 409) {
+          await refreshAfterConflict(response);
+          setRejectionError(
+            result.message || "This booking can no longer be rejected.",
+          );
+          return;
+        }
         throw new Error(result.message || "Failed to reject booking.");
       }
 
       setBookings((prev) =>
         prev.map((booking) =>
-          booking.id === bookingId
-            ? { ...booking, status: "rejected" }
+          booking.id === rejectionBookingId
+            ? {
+                ...booking,
+                status: "rejected",
+                rejectionReason: trimmedReason,
+              }
             : booking,
         ),
       );
+      closeRejectionDialog();
     } catch (error) {
-      console.error("Error rejecting booking:", error);
-      window.alert(error.message || "Unable to reject booking.");
+      setRejectionError(error.message || "Unable to reject booking.");
+    } finally {
+      setIsSubmittingRejection(false);
     }
   };
 
@@ -591,6 +639,7 @@ export default function AdminDashboard() {
       setBookings([]);
       setBarbers([]);
       setSelectedReceiptBooking(null);
+      closeRejectionDialog();
     } catch (error) {
       console.error("Admin logout error:", error);
       window.alert(error.message || "Unable to log out.");
@@ -946,6 +995,79 @@ export default function AdminDashboard() {
         onStart={handleStart}
         onComplete={handleComplete}
       />
+
+      {rejectionBookingId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rejection-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-fadezone-background/85 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={submitRejection}
+            className="w-full max-w-lg border border-red-500/60 bg-fadezone-surface p-6 text-fadezone-text sm:p-8"
+          >
+            <p className="font-body text-[10px] font-bold uppercase tracking-[0.25em] text-red-300">
+              Booking Rejection • {rejectionBookingId}
+            </p>
+            <h2
+              id="rejection-dialog-title"
+              className="mt-2 font-heading text-2xl uppercase tracking-wide"
+            >
+              Confirm Rejection
+            </h2>
+            <label
+              htmlFor="rejection-reason"
+              className="mt-5 block font-body text-xs font-bold uppercase tracking-[0.18em] text-fadezone-text/80"
+            >
+              Reason for rejection
+            </label>
+            <textarea
+              id="rejection-reason"
+              value={rejectionReason}
+              onChange={(event) => {
+                setRejectionReason(event.target.value);
+                setRejectionError("");
+              }}
+              maxLength={2000}
+              required
+              autoFocus
+              rows={4}
+              className="mt-2 w-full resize-y border border-fadezone-text/25 bg-fadezone-background px-3 py-2 font-body text-sm leading-6 text-fadezone-text focus:border-red-400 focus:outline-none"
+            />
+            <p className="mt-1 text-right font-body text-[10px] text-fadezone-text/50">
+              {rejectionReason.length}/2000
+            </p>
+
+            {rejectionError && (
+              <p
+                role="alert"
+                className="mt-3 border border-red-400/40 bg-red-950/30 p-3 font-body text-xs leading-5 text-red-200"
+              >
+                {rejectionError}
+              </p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={closeRejectionDialog}
+                disabled={isSubmittingRejection}
+                className="border border-fadezone-text/30 px-4 py-2.5 font-body text-xs font-bold uppercase tracking-[0.16em] text-fadezone-text/80 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingRejection}
+                className="border border-red-500/60 bg-red-950/40 px-4 py-2.5 font-body text-xs font-bold uppercase tracking-[0.16em] text-red-200 transition-colors hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSubmittingRejection ? "Rejecting..." : "Reject Booking"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

@@ -443,9 +443,18 @@ router.get("/:bookingCode/receipt", requireAdmin, async (req, res, next) => {
 router.patch("/:bookingCode/reject", requireAdmin, async (req, res) => {
   try {
     const { bookingCode } = req.params;
-    const rejectionReason = req.body?.reason?.trim() || null;
+    const reason = req.body?.reason;
 
-    if (rejectionReason && rejectionReason.length > 2000) {
+    if (typeof reason !== "string" || !reason.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "A rejection reason is required.",
+      });
+    }
+
+    const rejectionReason = reason.trim();
+
+    if (rejectionReason.length > 2000) {
       return res.status(400).json({
         success: false,
         message: "Rejection reason is too long.",

@@ -261,3 +261,107 @@ test("booking creation stores only the tracking token hash and returns its link"
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("admin rejection requires a reason and preserves booking status protections", async () => {
+  const originalExecute = db.execute;
+  const originalSecret = process.env.JWT_SECRET;
+  let updateResult = { affectedRows: 1 };
+  let existingBookings = [];
+  let updateParams;
+  let databaseCalls = 0;
+
+  process.env.JWT_SECRET = "booking-rejection-test-secret";
+  db.execute = async (query, params) => {
+    databaseCalls += 1;
+
+    if (/UPDATE bookings\s+SET/.test(query)) {
+      assert.match(query, /AND status = 'pending'/);
+      updateParams = params;
+      return [updateResult, []];
+    }
+
+    if (/SELECT status\s+FROM bookings/.test(query)) {
+      return [existingBookings, []];
+    }
+
+    throw new Error(`Unexpected query: ${query}`);
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use("/api/bookings", bookingRoutes);
+  const server = app.listen(0, "127.0.0.1");
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+
+    const url = `http://127.0.0.1:${server.address().port}/api/bookings/FZ-1234/reject`;
+    const adminToken = jwt.sign(
+      { role: "admin" },
+      process.env.JWT_SECRET,
+    );
+    const nonAdminToken = jwt.sign(
+      { role: "customer" },
+      process.env.JWT_SECRET,
+    );
+    const request = (body, token = adminToken) =>
+      fetch(url, {
+        method: "PATCH",
+        headers: {
+          Connection: "close",
+          "Content-Type": "application/json",
+          ...(token ? { Cookie: `fadezone_admin_token=${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+
+    let response = await request({ reason: "Valid reason" }, null);
+    assert.equal(response.status, 401);
+    assert.equal(databaseCalls, 0);
+
+    response = await request({ reason: "Valid reason" }, nonAdminToken);
+    assert.equal(response.status, 403);
+    assert.equal(databaseCalls, 0);
+
+    for (const reason of [undefined, "", "   ", 42]) {
+      response = await request({ reason });
+      assert.equal(response.status, 400);
+    }
+
+    response = await request({ reason: "x".repeat(2001) });
+    assert.equal(response.status, 400);
+
+    const validReason = "  Receipt is unclear.  ";
+    response = await request({ reason: validReason });
+    assert.equal(response.status, 200);
+    assert.deepEqual(updateParams, ["Receipt is unclear.", "FZ-1234"]);
+
+    const maximumLengthReason = "x".repeat(2000);
+    response = await request({ reason: maximumLengthReason });
+    assert.equal(response.status, 200);
+    assert.deepEqual(updateParams, [maximumLengthReason, "FZ-1234"]);
+
+    updateResult = { affectedRows: 0 };
+    existingBookings = [];
+    response = await request({ reason: "Reason" });
+    assert.equal(response.status, 404);
+
+    existingBookings = [{ status: "approved" }];
+    response = await request({ reason: "Reason" });
+    assert.equal(response.status, 409);
+  } finally {
+    db.execute = originalExecute;
+
+    if (originalSecret === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = originalSecret;
+    }
+
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
