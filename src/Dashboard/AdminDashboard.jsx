@@ -79,7 +79,9 @@ function formatBooking(booking) {
     downpayment: Number(booking.downpayment_amount),
     balanceDue: Number(booking.remaining_balance),
     gcashRef: booking.gcash_reference || "",
-    receiptUrl: null,
+    receiptUrl: booking.receipt_path
+      ? `${API_URL}/bookings/${encodeURIComponent(booking.booking_code)}/receipt`
+      : null,
     status: booking.status,
     notes: booking.customer_notes || "",
     submittedAt: formatSubmittedAt(booking.created_at),

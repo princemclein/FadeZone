@@ -4,13 +4,21 @@ const db = require("../config/db");
 const uploadReceipt = require("../middleware/uploadReceipt");
 const fs = require("fs");
 const crypto = require("crypto");
+const path = require("path");
 const requireAdmin = require("../middleware/requireAdmin");
 const { rateLimit } = require("express-rate-limit");
+const resolveReceiptFilePath = require("../utils/receiptPath");
 
 const HAIRCUT_PRICE = 150;
 const DOWNPAYMENT_AMOUNT = 60;
 const REMAINING_BALANCE = 90;
 const RESERVATION_MINUTES = 90;
+const RECEIPT_DIRECTORY = path.resolve(
+  __dirname,
+  "..",
+  "uploads",
+  "receipts",
+);
 
 // Limit public booking submissions
 const bookingLimiter = rateLimit({
@@ -187,6 +195,76 @@ router.get("/all", requireAdmin, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Unable to retrieve bookings.",
+    });
+  }
+});
+
+router.get("/:bookingCode/receipt", requireAdmin, async (req, res, next) => {
+  try {
+    const [bookings] = await db.execute(
+      "SELECT receipt_path FROM bookings WHERE booking_code = ?",
+      [req.params.bookingCode],
+    );
+
+    if (bookings.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found.",
+      });
+    }
+
+    const receiptPath = bookings[0].receipt_path;
+
+    if (!receiptPath) {
+      return res.status(404).json({
+        success: false,
+        message: "Receipt not found.",
+      });
+    }
+
+    const filePath = resolveReceiptFilePath(receiptPath, RECEIPT_DIRECTORY);
+
+    if (!filePath) {
+      console.error("Invalid stored receipt path for booking:", req.params.bookingCode);
+      return res.status(500).json({
+        success: false,
+        message: "Receipt image is unavailable.",
+      });
+    }
+
+    return res.sendFile(
+      filePath,
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+          "Content-Disposition": "inline",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+      (error) => {
+        if (!error) return;
+        if (res.headersSent) return next(error);
+
+        if (error.code === "ENOENT") {
+          return res.status(410).json({
+            success: false,
+            message: "Receipt image is no longer available.",
+          });
+        }
+
+        console.error("Receipt retrieval error:", error);
+        return res.status(503).json({
+          success: false,
+          message: "Receipt image is temporarily unavailable.",
+        });
+      },
+    );
+  } catch (error) {
+    console.error("Receipt lookup error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve receipt.",
     });
   }
 });

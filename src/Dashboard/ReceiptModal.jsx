@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export default function ReceiptModal({
   booking,
@@ -6,6 +6,8 @@ export default function ReceiptModal({
   onApprove,
   onReject,
 }) {
+  const [failedReceiptUrl, setFailedReceiptUrl] = useState(null);
+
   useEffect(() => {
     if (!booking) return undefined;
 
@@ -88,11 +90,22 @@ export default function ReceiptModal({
 
         {/* Full-Size Receipt Image */}
         <div className="mt-5 flex justify-center border border-dashed border-fadezone-text/25 bg-fadezone-background p-4">
-          <img
-            src={booking.receiptUrl}
-            alt={`Full-size GCash receipt for ${booking.fullName}`}
-            className="max-h-[52vh] w-auto object-contain"
-          />
+          {booking.receiptUrl && failedReceiptUrl !== booking.receiptUrl ? (
+            <img
+              src={booking.receiptUrl}
+              alt={`Full-size GCash receipt for ${booking.fullName}`}
+              crossOrigin="use-credentials"
+              onError={() => setFailedReceiptUrl(booking.receiptUrl)}
+              className="max-h-[52vh] w-auto object-contain"
+            />
+          ) : (
+            <p
+              role="status"
+              className="py-12 font-body text-xs font-bold uppercase tracking-[0.2em] text-fadezone-text/60"
+            >
+              Receipt Image Unavailable
+            </p>
+          )}
         </div>
 
         {/* Modal Action Footer */}

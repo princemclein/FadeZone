@@ -131,11 +131,19 @@ export default function BookingCard({
             onClick={() => onInspectReceipt(booking)}
             className="group flex items-center gap-3 border border-dashed border-fadezone-accent/50 bg-fadezone-background p-2.5 text-left transition-colors hover:border-fadezone-accent"
           >
-            <img
-              src={booking.receiptUrl}
-              alt={`GCash receipt for ${booking.id}`}
-              className="h-16 w-12 shrink-0 border border-fadezone-text/20 object-cover"
-            />
+            {booking.receiptUrl ? (
+              <img
+                src={booking.receiptUrl}
+                alt={`GCash receipt for ${booking.id}`}
+                crossOrigin="use-credentials"
+                loading="lazy"
+                className="h-16 w-12 shrink-0 border border-fadezone-text/20 object-cover"
+              />
+            ) : (
+              <span className="flex h-16 w-12 shrink-0 items-center justify-center border border-fadezone-text/20 text-center text-[8px] uppercase text-fadezone-text/50">
+                Unavailable
+              </span>
+            )}
             <div>
               <span className="block font-body text-[10px] font-bold uppercase tracking-[0.2em] text-fadezone-accent">
                 GCash Proof
