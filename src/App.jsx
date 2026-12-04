@@ -10,6 +10,7 @@ import Footer from "./components/Footer";
 import AllGallery from "./pages/AllGallery";
 import AllBarbers from "./pages/AllBarbers";
 import Booking from "./pages/Booking";
+import BookingTracking from "./pages/BookingTracking";
 import AdminDashboard from "./Dashboard/AdminDashboard" 
 
 function ScrollToTop() {
@@ -58,6 +59,7 @@ function AppContent() {
         <Route path="/gallery" element={<AllGallery />} />
         <Route path="/barbers" element={<AllBarbers />} />
         <Route path="/booking" element={<Booking />} />
+        <Route path="/booking-tracking/:token" element={<BookingTracking />} />
         <Route path="/admin" element={<AdminDashboard />} />
       </Routes>
       {!isAdmin && <Footer />}

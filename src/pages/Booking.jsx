@@ -97,6 +97,8 @@ export default function Booking() {
 
   const [error, setError] = useState("");
   const [ticketCode, setTicketCode] = useState(null);
+  const [trackingUrl, setTrackingUrl] = useState(null);
+  const [trackingCopyStatus, setTrackingCopyStatus] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingAvailability, setIsCheckingAvailability] = useState(false);
   const [assignedBarberId, setAssignedBarberId] = useState(null);
@@ -320,6 +322,7 @@ export default function Booking() {
       }
 
       setTicketCode(result.data.bookingCode);
+      setTrackingUrl(result.data.trackingUrl || null);
       setAssignedBarberId(result.data.barberId);
       setStep("submitted");
 
@@ -335,10 +338,23 @@ export default function Booking() {
     }
   }
 
+  async function handleCopyTrackingUrl() {
+    try {
+      await navigator.clipboard.writeText(trackingUrl);
+      setTrackingCopyStatus("Private tracking link copied.");
+    } catch {
+      setTrackingCopyStatus(
+        "Unable to copy the link. Open the tracking page and save its address.",
+      );
+    }
+  }
+
   function handleReset() {
     handleRemoveReceipt();
 
     setTicketCode(null);
+    setTrackingUrl(null);
+    setTrackingCopyStatus("");
     setFullName("");
     setPhone("");
     setHaircutStyle("");
@@ -492,6 +508,45 @@ export default function Booking() {
                 Your booking has been successfully submitted. Our shop will
                 review your payment receipt and booking details.
               </p>
+
+              {trackingUrl ? (
+                <div className="mt-5 flex flex-col gap-3 border border-fadezone-accent/40 bg-fadezone-background/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-body text-[11px] font-bold uppercase tracking-[0.2em] text-fadezone-accent">
+                      Save Your Private Tracking Link
+                    </p>
+                    <p className="mt-1 font-body text-xs text-fadezone-text/70">
+                      Revisit it to check for status updates.
+                    </p>
+                    {trackingCopyStatus && (
+                      <p role="status" className="mt-2 font-body text-xs text-fadezone-text/80">
+                        {trackingCopyStatus}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={trackingUrl}
+                      className="border border-fadezone-text/30 px-4 py-2.5 font-body text-xs font-bold uppercase tracking-[0.16em] text-fadezone-text transition-colors hover:border-fadezone-accent hover:text-fadezone-accent"
+                    >
+                      Open Status
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyTrackingUrl}
+                      className="border border-fadezone-accent bg-fadezone-accent px-4 py-2.5 font-body text-xs font-bold uppercase tracking-[0.16em] text-fadezone-text transition-colors hover:bg-fadezone-background hover:text-fadezone-accent"
+                    >
+                      Copy Link
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p role="status" className="mt-5 border border-amber-400/40 bg-amber-500/10 p-4 font-body text-xs leading-6 text-amber-200">
+                  Your booking was submitted, but a tracking link was not
+                  provided. Keep your ticket number and contact the shop for
+                  updates.
+                </p>
+              )}
 
               <div className="my-6 border-t border-dashed border-fadezone-text/25" />
 

@@ -9,6 +9,10 @@ const requireAdmin = require("../middleware/requireAdmin");
 const { rateLimit } = require("express-rate-limit");
 const resolveReceiptFilePath = require("../utils/receiptPath");
 const normalizePhilippineMobileNumber = require("../utils/philippineMobile");
+const {
+  generateTrackingToken,
+  hashTrackingToken,
+} = require("../utils/bookingTrackingToken");
 
 const HAIRCUT_PRICE = 150;
 const DOWNPAYMENT_AMOUNT = 60;
@@ -30,6 +34,17 @@ const bookingLimiter = rateLimit({
   message: {
     success: false,
     message: "Too many booking attempts. Please try again in 15 minutes.",
+  },
+});
+
+const trackingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many tracking requests. Please try again later.",
   },
 });
 
@@ -262,10 +277,15 @@ router.get("/all", requireAdmin, async (req, res) => {
         ON b.barber_id = barbers.id
       ORDER BY b.created_at DESC
     `);
+    const adminBookings = bookings.map((booking) => {
+      const safeBooking = { ...booking };
+      delete safeBooking.tracking_token_hash;
+      return safeBooking;
+    });
 
     res.status(200).json({
       success: true,
-      data: bookings,
+      data: adminBookings,
     });
   } catch (error) {
     console.error("Error fetching bookings:", error);
@@ -276,6 +296,78 @@ router.get("/all", requireAdmin, async (req, res) => {
     });
   }
 });
+
+router.get(
+  "/tracking",
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    res.set("Vary", "Authorization");
+    next();
+  },
+  trackingLimiter,
+  async (req, res) => {
+    try {
+      const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(
+        req.get("authorization") || "",
+      );
+      const tokenHash = match ? hashTrackingToken(match[1]) : null;
+
+      if (!tokenHash) {
+        return res.status(404).json({
+          success: false,
+          message: "Tracking link is invalid or unavailable.",
+        });
+      }
+
+      const [bookings] = await db.execute(
+        `SELECT
+           b.booking_code,
+           barbers.display_name AS barber_name,
+           DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+           TIME_FORMAT(b.booking_time, '%H:%i:%s') AS booking_time,
+           b.status,
+           CASE
+             WHEN b.status = 'rejected' THEN b.rejection_reason
+             ELSE NULL
+           END AS rejection_reason
+         FROM bookings b
+         LEFT JOIN barbers
+           ON b.barber_id = barbers.id
+         WHERE b.tracking_token_hash = ?
+         LIMIT 1`,
+        [tokenHash],
+      );
+
+      if (bookings.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Tracking link is invalid or unavailable.",
+        });
+      }
+
+      const booking = bookings[0];
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          bookingCode: booking.booking_code,
+          barberName: booking.barber_name,
+          bookingDate: booking.booking_date,
+          bookingTime: booking.booking_time,
+          status: booking.status,
+          rejectionReason: booking.rejection_reason,
+        },
+      });
+    } catch (error) {
+      console.error("Booking tracking lookup error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to load booking status. Please try again.",
+      });
+    }
+  },
+);
 
 router.get("/:bookingCode/receipt", requireAdmin, async (req, res, next) => {
   try {
@@ -703,10 +795,12 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
 
     // 6. Generate a unique booking code and insert booking
     let bookingCode;
+    let trackingToken;
     let inserted = false;
 
     for (let attempt = 0; attempt < 10; attempt++) {
       bookingCode = generateBookingCode();
+      const attemptTrackingToken = generateTrackingToken();
 
       try {
         await connection.execute(
@@ -726,8 +820,9 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
             remaining_balance,
             gcash_reference,
             receipt_path,
-            status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            status,
+            tracking_token_hash
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             bookingCode,
             customerName,
@@ -745,9 +840,11 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
             paymentReference,
             req.file.receiptPath,
             "pending",
+            hashTrackingToken(attemptTrackingToken),
           ],
         );
 
+        trackingToken = attemptTrackingToken;
         inserted = true;
         break;
       } catch (error) {
@@ -767,12 +864,16 @@ router.post("/", bookingLimiter, uploadReceipt, async (req, res) => {
     // 7. Commit transaction
     await connection.commit();
     bookingSaved = true;
+    const clientUrl = (
+      process.env.CLIENT_URL || "http://localhost:5173"
+    ).replace(/\/+$/, "");
 
     return res.status(201).json({
       success: true,
       message: "Booking submitted successfully!",
       data: {
         bookingCode,
+        trackingUrl: `${clientUrl}/#/booking-tracking/${trackingToken}`,
         barberId: assignedBarberId,
         bookingDate: date,
         bookingTime,

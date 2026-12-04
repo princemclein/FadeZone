@@ -22,6 +22,7 @@ CREATE TABLE admin_credentials (
 CREATE TABLE bookings (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     booking_code VARCHAR(20) NOT NULL UNIQUE,
+    tracking_token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     customer_name VARCHAR(100) NOT NULL,
     customer_mobile VARCHAR(20) NOT NULL,
     barber_id INT UNSIGNED NULL,
@@ -52,5 +53,6 @@ CREATE TABLE bookings (
     CONSTRAINT fk_bookings_barber FOREIGN KEY (barber_id) REFERENCES barbers(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     INDEX idx_booking_schedule (booking_date, booking_time, barber_id),
     INDEX idx_booking_status (status),
-    INDEX idx_booking_barber_date (barber_id, booking_date)
+    INDEX idx_booking_barber_date (barber_id, booking_date),
+    UNIQUE INDEX uq_bookings_tracking_token_hash (tracking_token_hash)
 );
