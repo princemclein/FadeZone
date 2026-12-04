@@ -12,6 +12,10 @@ const STATUS_LABELS = {
   in_progress: "In Progress",
   completed: "Completed",
 };
+const STATUS_BADGE_CLASSES = {
+  approved: "border-emerald-500/60 bg-emerald-950/40 text-emerald-300",
+  rejected: "border-red-500/60 bg-red-950/40 text-red-300",
+};
 
 function formatBookingDate(date) {
   const [year, month, day] = date.split("-").map(Number);
@@ -129,7 +133,12 @@ export default function BookingTracking() {
             ) : booking ? (
               <>
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-fadezone-text/25 pb-5">
-                  <span className="border border-fadezone-accent/50 bg-fadezone-background px-3 py-1 font-body text-xs font-bold uppercase tracking-[0.18em] text-fadezone-accent">
+                  <span
+                    className={`border px-3 py-1 font-body text-xs font-bold uppercase tracking-[0.18em] ${
+                      STATUS_BADGE_CLASSES[booking.status] ||
+                      "border-fadezone-accent/50 bg-fadezone-background text-fadezone-accent"
+                    }`}
+                  >
                     {statusLabel}
                   </span>
                   <span className="font-body text-xs font-bold uppercase tracking-[0.18em] text-fadezone-text/70">
