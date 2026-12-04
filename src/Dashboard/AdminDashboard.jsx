@@ -915,6 +915,8 @@ export default function AdminDashboard() {
         onClose={() => setSelectedReceiptBooking(null)}
         onApprove={handleApprove}
         onReject={handleReject}
+        onStart={handleStart}
+        onComplete={handleComplete}
       />
     </section>
   );
